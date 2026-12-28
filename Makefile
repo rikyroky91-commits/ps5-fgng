@@ -426,7 +426,7 @@ $(NGSC): tools/ngsc.c common/ng_shader_file.h
 SHADER_SRC := $(wildcard shaders/*/* shaders/common/*) tools/build_shaders.sh
 shaders: $(foreach f,$(FLAVOURS),$(BUILD)/$(f)/shaders/.ok)
 $(foreach f,$(FLAVOURS),$(BUILD)/$(f)/shaders/.ok) &: $(SHADER_SRC) $(NGSC) $(foreach f,$(FLAVOURS),$(BUILD)/$(f)/gen/ng_switches.glsl)
-	NGSC=$(NGSC) tools/build_shaders.sh $(BUILD)
+	NGSC=$(NGSC) FLAVOURS="$(FLAVOURS)" tools/build_shaders.sh $(BUILD)
 	@touch $(foreach f,$(FLAVOURS),$(BUILD)/$(f)/shaders/.ok)
 
 # FSR3's UI motion (shaders/fsr3/uimotion.comp, both halves) and its resolve (shaders/fsr3/fi_resolve.comp) on the PC,

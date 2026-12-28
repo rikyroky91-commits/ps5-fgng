@@ -15,7 +15,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$HERE"
 
 count=0
-for flavour in release debug; do
+for flavour in ${FLAVOURS:-release debug}; do
   defs=(); [ "$flavour" = debug ] && defs=(-DNG_DEBUG_BUILD=1)
   gen="$BUILD/$flavour/gen"
   test -s "$gen/ng_switches.glsl" || { echo "missing $gen/ng_switches.glsl: run make gen"; exit 1; }

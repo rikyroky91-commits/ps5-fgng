@@ -53,6 +53,13 @@ jobs:
           cp third_party/opengnm-psbc/libpsbc.a /tmp/psbc-out/
           cp third_party/opengnm-psbc/libpsbc/psbc_compile.h /tmp/psbc-out/libpsbc/
 
+      - name: Save opengnm-psbc cache (even on later failure)
+        if: always() && steps.cache-psbc.outputs.cache-hit != 'true' && hashFiles('/tmp/psbc-out/libpsbc.a') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/psbc-out
+          key: opengnm-psbc-a92a1228-ubuntu24
+
       - name: Prepare ps5-payload-sdk v0.50 + FW 14.42 CRT
         run: |
           mkdir -p /tmp/sdk-dl /tmp/tmp-sdk /tmp/tmp-crt
