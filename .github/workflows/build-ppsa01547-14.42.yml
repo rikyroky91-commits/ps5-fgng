@@ -1,0 +1,96 @@
+name: Build ps5-fgng EU PPSA01547 FW 14.42
+
+on:
+  push:
+    branches:
+      - "feature/ppsa01547-14.42"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SDK_CRT_COMMIT: dfcd88c5b30c6afd60a8ee771e46fef23e6a6aa0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc g++ make python3 python3-mako curl unzip git \
+            clang-18 lld-18 llvm-18-dev glslang-tools spirv-tools zlib1g-dev flex bison
+          echo "/usr/lib/llvm-18/bin" >> "$GITHUB_PATH"
+
+      - name: Cache opengnm-psbc
+        id: cache-psbc
+        uses: actions/cache@v4
+        with:
+          path: /tmp/psbc-out
+          key: opengnm-psbc-a92a1228-ubuntu24
+
+      - name: Build opengnm-psbc (from darkxex/ps5-opengl mirror)
+        if: steps.cache-psbc.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 https://github.com/darkxex/ps5-opengl.git /tmp/ps5-opengl
+          cd /tmp/ps5-opengl
+          mkdir -p third_party
+          git clone https://github.com/PS4-OpenGNM/opengnm-psbc.git third_party/opengnm-psbc
+          git -C third_party/opengnm-psbc checkout a92a1228ea3a64e4be9f0e61c2a65a5aa7ffed92
+          git -C third_party/opengnm-psbc apply --index "$PWD/toolchain/opengnm-psbc-ps5.patch"
+          git clone https://github.com/PS4-OpenGNM/opengnm.git third_party/opengnm
+          git -C third_party/opengnm checkout 4b295ca54c82c83acf308d1c646a2dfa9ae57350
+          git clone https://github.com/KhronosGroup/SPIRV-Headers.git third_party/SPIRV-Headers
+          git -C third_party/SPIRV-Headers checkout 0d25db97cb9b8f725e4c95e4553001710e7fc39d
+          git clone https://github.com/KhronosGroup/Vulkan-Headers.git third_party/Vulkan-Headers
+          git -C third_party/Vulkan-Headers checkout b51f6b865c18fc5b33990d12f75e8dfd672cede6
+          bash toolchain/build-opengnm-psbc.sh
+          mkdir -p /tmp/psbc-out/libpsbc
+          cp third_party/opengnm-psbc/libpsbc.a /tmp/psbc-out/
+          cp third_party/opengnm-psbc/libpsbc/psbc_compile.h /tmp/psbc-out/libpsbc/
+
+      - name: Prepare ps5-payload-sdk v0.50 + FW 14.42 CRT
+        run: |
+          mkdir -p /tmp/sdk-dl /tmp/tmp-sdk /tmp/tmp-crt
+          curl -fsSL -o /tmp/sdk-dl/sdk.zip https://github.com/ps5-payload-dev/sdk/releases/download/v0.50/ps5-payload-sdk.zip
+          unzip -q /tmp/sdk-dl/sdk.zip -d /tmp/tmp-sdk
+          mv /tmp/tmp-sdk/ps5-payload-sdk /tmp/ps5-payload-sdk
+          curl -fsSL -o /tmp/sdk-dl/crt.tar.gz "https://github.com/ps5-payload-dev/sdk/archive/${SDK_CRT_COMMIT}.tar.gz"
+          tar -xzf /tmp/sdk-dl/crt.tar.gz -C /tmp/tmp-crt --strip-components=2 "sdk-${SDK_CRT_COMMIT}/crt"
+          objs=()
+          for src in /tmp/tmp-crt/*.c /tmp/tmp-crt/*.S; do
+            [ -f "$src" ] || continue
+            base="$(basename "$src")"
+            obj="/tmp/tmp-crt/${base%.*}.o"
+            /tmp/ps5-payload-sdk/bin/clang -c -ffreestanding -fno-builtin -nostdlib -fPIC \
+              -isysroot /tmp/ps5-payload-sdk -isystem /tmp/ps5-payload-sdk/target/include \
+              "$src" -o "$obj"
+            objs+=("$obj")
+          done
+          /tmp/ps5-payload-sdk/bin/ld.lld -m elf_x86_64 -r -o /tmp/tmp-crt/crt1.o "${objs[@]}"
+          cp /tmp/tmp-crt/crt1.o /tmp/ps5-payload-sdk/target/lib/crt1.o
+
+      - name: Build ps5-fgng (gen, shaders, core, loader - release)
+        env:
+          PSBC_DIR: /tmp/psbc-out
+          PS5_PAYLOAD_SDK: /tmp/ps5-payload-sdk
+          PATH: /usr/lib/llvm-18/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+        run: |
+          make FLAVOURS=release BLOB_CC=clang-18 gen ngsc shaders core loader
+
+      - name: Collect artifact
+        run: |
+          mkdir -p dist-fgng-eu
+          cp build/release/ps5-fg-ng.elf dist-fgng-eu/ps5-fg-ng-eu-14.42.elf
+          (cd dist-fgng-eu && sha256sum *.elf > SHA256SUMS && cat SHA256SUMS)
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ps5-fgng-eu-14.42-payload
+          path: dist-fgng-eu/
+          retention-days: 14

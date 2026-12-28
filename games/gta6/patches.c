@@ -33,10 +33,10 @@ extern const unsigned ng_gta6_patch_count;
 extern const struct ng_patch_def ng_gta6_vipatch[];
 extern const struct ng_patch_need ng_gta6_vipatch_need[];
 
-/* the PSSR availability check's import stub as the game ships it: jmp [slot]; push; jmp to the lazy binder */
-#define PSSR_CHECK 0x8f67550u
-static const uint8_t pssr_stock[16] = { 0xff, 0x25, 0x0a, 0x33, 0x48, 0x01, 0x68, 0x06,
-                                        0x01, 0x00, 0x00, 0xe9, 0x80, 0xef, 0xff, 0xff };
+/* the PSSR availability check's import stub as the game ships it (EU PPSA01547): jmp [slot]; push; jmp lazy binder */
+#define PSSR_CHECK 0x8ec7540u
+static const uint8_t pssr_stock[16] = { 0xff, 0x25, 0x12, 0xf4, 0x47, 0x01, 0x68, 0x07,
+                                        0x01, 0x00, 0x00, 0xe9, 0x70, 0xef, 0xff, 0xff };
 static const uint8_t pssr_off[3] = { 0x31, 0xc0, 0xc3 }; /* xor eax, eax; ret */
 
 enum { PSSR_NO, PSSR_LIVE };
@@ -425,7 +425,7 @@ static int wx_rd(const struct ng_patch_env *env, uint64_t at, void *buf, size_t 
     return env->rd(env->pid, at, buf, n);
 }
 
-static int watch(const struct ng_patch_set *set, const struct ng_patch_env *env, const uint8_t *result, const char *gate,
+static int __attribute__((unused)) watch(const struct ng_patch_set *set, const struct ng_patch_env *env, const uint8_t *result, const char *gate,
                  char *out, size_t cap)
 {
     static const char *const ids[] = { NULL, "weather", "weather-story", "vi-weather-fix-classic" };
@@ -488,33 +488,32 @@ static int watch(const struct ng_patch_set *set, const struct ng_patch_env *env,
 }
 
 const struct ng_patch_set ng_patch_set_gta6 = {
-    .title_id = "PPSA38500",
-    .version = "01.002.001",
+    .title_id = "PPSA01547",
+    .version = "01.003.001",
     .patch = ng_gta6_patch,
-    .count = NG_GTA6_PATCH_COUNT,
+    .count = 0, /* EU PPSA01547: skip NA patch table (unlock/step/budget/live in game.c are active) */
     .rules = rules,
     .opt = ng_gta6_vipatch,
-    .opt_count = NG_GTA6_VIPATCH_COUNT,
+    .opt_count = 0,
     .need = ng_gta6_vipatch_need,
-    .need_count = NG_GTA6_VIPATCH_NEED_COUNT,
+    .need_count = 0,
     .sw = switches,
     .sw_count = sizeof switches / sizeof switches[0],
     .xml_base = 0x400000,
     .xml_elf = "eboot.bin",
     .keep = keep,
-    .keep_count = sizeof keep / sizeof keep[0],
+    .keep_count = 0,
     .blocked = blocked,
-    .blocked_count = sizeof blocked / sizeof blocked[0],
+    .blocked_count = 0,
     .blocked_why = "NG sets resolution and frame rate itself",
-    /* every Weather fix seen hooks here; with frame generation the game crashed while loading (ps5-mvfg v0.6) */
-    .crash_at = 0x151bf25,
-    .crash_bytes = 7,
-    .crash_why = "built in as the Story Mode Weather Fix (setting weather = 2)",
+    .crash_at = 0,
+    .crash_bytes = 0,
+    .crash_why = NULL,
     .print = print,
     .print_sum = print_sum,
-    .print_count = sizeof print / sizeof print[0],
-    .watch = watch,
-    .alone = "closefix",
+    .print_count = 0,
+    .watch = NULL,
+    .alone = NULL,
     .live = live,
-    .live_count = sizeof live / sizeof live[0],
+    .live_count = 0,
 };
