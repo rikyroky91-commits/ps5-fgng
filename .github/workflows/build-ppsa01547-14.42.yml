@@ -64,15 +64,24 @@ jobs:
           objs=()
           for src in /tmp/tmp-crt/*.c /tmp/tmp-crt/*.S; do
             [ -f "$src" ] || continue
-            base="$(basename "$src")"
-            obj="/tmp/tmp-crt/${base%.*}.o"
+            obj="${src%.*}.o"
+            extra=()
+            case "$src" in *.S) extra=(-masm=intel) ;; esac
             /tmp/ps5-payload-sdk/bin/clang -c -ffreestanding -fno-builtin -nostdlib -fPIC \
+              -target x86_64-sie-ps5 -fno-plt -fno-stack-protector \
+              -fvisibility-nodllstorageclass=default -Wall -Werror \
+              -fms-extensions -Wno-microsoft-anon-tag -O1 \
               -isysroot /tmp/ps5-payload-sdk -isystem /tmp/ps5-payload-sdk/target/include \
-              "$src" -o "$obj"
+              "${extra[@]}" -o "$obj" "$src"
             objs+=("$obj")
           done
           /tmp/ps5-payload-sdk/bin/ld.lld -m elf_x86_64 -r -o /tmp/tmp-crt/crt1.o "${objs[@]}"
           cp /tmp/tmp-crt/crt1.o /tmp/ps5-payload-sdk/target/lib/crt1.o
+          for name in crti crtn crtbegin crtend crtbeginS crtendS; do
+            rm -f "/tmp/tmp-crt/$name.o"
+            /tmp/ps5-payload-sdk/bin/llvm-ar -rsc "/tmp/tmp-crt/$name.o"
+            cp "/tmp/tmp-crt/$name.o" "/tmp/ps5-payload-sdk/target/lib/$name.o"
+          done
 
       - name: Build ps5-fgng (gen, shaders, core, loader - release)
         env:
